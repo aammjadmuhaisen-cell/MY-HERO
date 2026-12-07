@@ -13,4 +13,5 @@
 2. في vercel.com اختر Import Project، ثم أضف نفس المتغيرات في Environment Variables.
 3. اضغط Deploy، وبتحصل على رابط مجاني.
 
+
 غيّر اسم الموقع من `NEXT_PUBLIC_APP_NAME`، وألوانه من أول سطرين في `app/globals.css`.
