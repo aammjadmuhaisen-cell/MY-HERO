@@ -1,5 +1,7 @@
 'use client'
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 
 const NAME = process.env.NEXT_PUBLIC_APP_NAME || 'مساعدي'
 
@@ -63,7 +65,9 @@ export default function Page() {
           </div>
         )}
         {msgs.map((m, i) => (
-          <div key={i} className={m.role === 'user' ? 'user' : 'bot'}>{m.content || '…'}</div>
+          m.role === 'user'
+            ? <div key={i} className="user">{m.content}</div>
+            : <div key={i} className="bot">{m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown> : '…'}</div>
         ))}
         <div ref={end} />
       </main>

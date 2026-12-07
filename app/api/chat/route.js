@@ -10,7 +10,19 @@ const say = (text) =>
 // ينظف المفتاح من المسافات وعلامات الاقتباس الزائدة
 const clean = (v) => (v || '').trim().replace(/^["']+|["']+$/g, '')
 
+// حد بسيط: 30 رسالة بالساعة لكل عنوان IP (تقريبي حتى نضيف الحسابات)
+const hits = new Map()
+function limited(ip) {
+  const now = Date.now()
+  if (hits.size > 5000) hits.clear()
+  const h = hits.get(ip)
+  if (!h || now > h.reset) { hits.set(ip, { n: 1, reset: now + 3600000 }); return false }
+  return ++h.n > 30
+}
+
 export async function POST(req) {
+  const ip = req.headers.get('x-nf-client-connection-ip') || req.headers.get('x-forwarded-for') || 'unknown'
+  if (limited(ip)) return say('وصلت للحد المسموح من الرسائل خلال الساعة. جرّب مرة ثانية بعد قليل.')
   const name = process.env.NEXT_PUBLIC_APP_NAME || 'مساعدي'
   const groqKey = clean(process.env.GROQ_API_KEY)
   const groqUrl = 'https://api.groq.com/openai/v1/chat/completions'
@@ -52,5 +64,6 @@ export async function POST(req) {
       errors.push(`${p.name}: ${String(e).slice(0, 100)}`)
     }
   }
-  return say('⚠️ فشل الاتصال بمزود الذكاء الاصطناعي:\n' + errors.join('\n'))
+  console.error(errors.join(' | '))
+  return say('الخدمة مشغولة حالياً. جرّب مرة ثانية بعد قليل.')
 }
