@@ -7,13 +7,20 @@ const say = (text) =>
     { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } }
   )
 
+// ينظف المفتاح من المسافات وعلامات الاقتباس الزائدة
+const clean = (v) => (v || '').trim().replace(/^["']+|["']+$/g, '')
+
 export async function POST(req) {
   const name = process.env.NEXT_PUBLIC_APP_NAME || 'مساعدي'
-  // أسماء النماذج قد تتغير؛ يمكن تغيير نموذج Groq من المتغير GROQ_MODEL بدون تعديل الكود.
+  const groqKey = clean(process.env.GROQ_API_KEY)
+  const groqUrl = 'https://api.groq.com/openai/v1/chat/completions'
+
+  // أسماء النماذج تتغير مع الوقت. يمكن تغيير أول نموذج من المتغير GROQ_MODEL بدون تعديل الكود.
   const providers = [
-    { name: 'Groq', key: process.env.GROQ_API_KEY, url: 'https://api.groq.com/openai/v1/chat/completions', model: process.env.GROQ_MODEL || 'llama-3.3-70b-versatile' },
-    { name: 'OpenRouter', key: process.env.OPENROUTER_API_KEY, url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' },
-    { name: 'Gemini', key: process.env.GEMINI_API_KEY, url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash' },
+    { name: 'Groq 120B', key: groqKey, url: groqUrl, model: process.env.GROQ_MODEL || 'openai/gpt-oss-120b' },
+    { name: 'Groq 20B', key: groqKey, url: groqUrl, model: 'openai/gpt-oss-20b' },
+    { name: 'OpenRouter', key: clean(process.env.OPENROUTER_API_KEY), url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openrouter/free' },
+    { name: 'Gemini', key: clean(process.env.GEMINI_API_KEY), url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash' },
   ].filter((p) => p.key)
 
   if (providers.length === 0) {
