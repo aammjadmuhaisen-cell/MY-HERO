@@ -1,10 +1,12 @@
 const PROVIDERS = [
   {
+    name: 'groq',
     url: 'https://api.groq.com/openai/v1/chat/completions',
     key: process.env.GROQ_API_KEY,
     model: 'llama-3.3-70b-versatile',
   },
   {
+    name: 'gemini',
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     key: process.env.GEMINI_API_KEY,
     model: 'gemini-flash-latest',
@@ -13,10 +15,13 @@ const PROVIDERS = [
 
 export async function POST(request) {
   const { messages } = await request.json()
-  let lastStatus = 500
+  const errors = []
 
   for (const p of PROVIDERS) {
-    if (!p.key) continue
+    if (!p.key) {
+      errors.push(`${p.name}: المفتاح غير موجود`)
+      continue
+    }
     for (let attempt = 0; attempt < 2; attempt++) {
       const res = await fetch(p.url, {
         method: 'POST',
@@ -33,12 +38,12 @@ export async function POST(request) {
         })
       }
 
-      lastStatus = res.status
-      // نعيد المحاولة بس للأخطاء المؤقتة، وإلا ننتقل للمزوّد التالي
+      const body = (await res.text()).slice(0, 200)
+      errors.push(`${p.name} ${res.status}: ${body}`)
       if (res.status !== 503 && res.status !== 429) break
       await new Promise((r) => setTimeout(r, 1000))
     }
   }
 
-  return Response.json({ error: 'busy' }, { status: lastStatus })
+  return Response.json({ error: 'busy', details: errors }, { status: 503 })
 }
