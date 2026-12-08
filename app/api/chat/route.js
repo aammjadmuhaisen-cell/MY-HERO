@@ -1,18 +1,21 @@
 const PROVIDERS = [
   {
     name: 'groq',
+    vision: false,
     url: 'https://api.groq.com/openai/v1/chat/completions',
     key: process.env.GROQ_API_KEY,
     model: 'openai/gpt-oss-120b',
   },
   {
     name: 'gemini',
+    vision: true,
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     key: process.env.GEMINI_API_KEY,
     model: 'gemini-flash-latest',
   },
   {
     name: 'gemini-lite',
+    vision: true,
     url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
     key: process.env.GEMINI_API_KEY,
     model: 'gemini-flash-lite-latest',
@@ -21,9 +24,11 @@ const PROVIDERS = [
 
 export async function POST(request) {
   const { messages } = await request.json()
+  const hasImage = messages.some((m) => Array.isArray(m.content))
+  const list = hasImage ? PROVIDERS.filter((p) => p.vision) : PROVIDERS
   const errors = []
 
-  for (const p of PROVIDERS) {
+  for (const p of list) {
     if (!p.key) {
       errors.push(`${p.name}: المفتاح غير موجود`)
       continue
