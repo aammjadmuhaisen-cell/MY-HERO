@@ -1,8 +1,13 @@
 {
   "name": "ai-chat",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start"
+  },
   "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
     "next": "^15.5.15",
     "react": "^19.2.5",
     "react-dom": "^19.2.5",
