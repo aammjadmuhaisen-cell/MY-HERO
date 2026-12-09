@@ -4,8 +4,26 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { supabase } from '../lib/supabase'
 
-const NAME = process.env.NEXT_PUBLIC_APP_NAME || 'مساعدي'
+const NAME = process.env.NEXT_PUBLIC_APP_NAME || 'MY-HERO'
 const TEXT_EXT = /\.(txt|md|csv|json|js|jsx|ts|tsx|py|html|css|xml|yml|yaml)$/i
+const SUGGESTIONS = ['لخّص لي ملفاً', 'اكتب لي رسالة', 'اشرح لي فكرة', 'ترجم نصاً']
+
+const P = {
+  plus: 'M12 5v14M5 12h14',
+  clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2',
+  clip: 'm21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48',
+  up: 'M12 19V5M5 12l7-7 7 7',
+  out: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  file: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6',
+  x: 'M18 6 6 18M6 6l12 12',
+}
+function Ic({ d, c = '#EBB5BE', s = 18, w = 1.8 }) {
+  return (
+    <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={d} />
+    </svg>
+  )
+}
 
 function resizeImage(file, max = 1024) {
   return new Promise((resolve, reject) => {
@@ -50,9 +68,26 @@ export default function Page() {
   const [files, setFiles] = useState([])
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const [drawer, setDrawer] = useState(false)
   const end = useRef(null)
   const picker = useRef(null)
+  const ta = useRef(null)
+  const view = msgs.length ? 'chat' : 'home'
+
   useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth' }) }, [msgs])
+
+  useEffect(() => {
+    const t = ta.current
+    if (!t) return
+    t.style.height = 'auto'
+    t.style.height = Math.min(t.scrollHeight, 200) + 'px'
+  }, [text, view, user])
+
+  useEffect(() => {
+    const k = (e) => { if (e.key === 'Escape') setDrawer(false) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -77,7 +112,10 @@ export default function Page() {
     setMsgs(data || [])
   }
 
-  function newChat() { setCurrentId(null); setMsgs([]); setFiles([]) }
+  function newChat() {
+    setCurrentId(null); setMsgs([]); setFiles([]); setText(''); setNotice(''); setDrawer(false)
+    ta.current?.focus()
+  }
 
   async function logout() {
     await supabase.auth.signOut()
@@ -172,76 +210,110 @@ export default function Page() {
     setBusy(false)
   }
 
-  if (!user) return <div className="app"><header>{NAME}</header></div>
+  if (!user) return <div className="loading">{NAME}</div>
 
   return (
-    <div className="app">
-      <header>{NAME}</header>
-      <div style={{ display: 'flex', gap: 8, padding: '8px 12px', alignItems: 'center' }}>
-        <button type="button" onClick={newChat}>+ محادثة جديدة</button>
-        <select value={currentId || ''} onChange={(e) => openConvo(e.target.value)} style={{ flex: 1, minWidth: 0, color: 'black' }}>
-          <option value="">المحادثات السابقة</option>
-          {convos.map((c) => <option key={c.id} value={c.id}>{c.title}</option>)}
-        </select>
-        <button type="button" onClick={logout}>خروج</button>
-      </div>
-      <main className="feed">
-        {msgs.length === 0 && (
-          <div className="empty">
-            <h1>بماذا أساعدك اليوم؟</h1>
-            <p>اكتب سؤالك بالعربية أو بأي لغة، أو أرفق صورة أو ملفاً.</p>
-          </div>
-        )}
-        {msgs.map((m, i) => (
-          m.role === 'user'
-            ? (
-              <div key={i} className="user">
-                {m.content}
-                {m.images?.map((im, k) => (
-                  <img key={k} src={im.dataUrl} alt="" style={{ maxWidth: 160, borderRadius: 8, display: 'block', marginTop: 6 }} />
-                ))}
-              </div>
-            )
-            : <div key={i} className="bot">{m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown> : '…'}</div>
-        ))}
-        <div ref={end} />
-      </main>
-
-      {(files.length > 0 || notice) && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', padding: '6px 12px', alignItems: 'center' }}>
-          {files.map((f, i) => (
-            <span key={i} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 8px', borderRadius: 8, border: '1px solid #555', fontSize: 13 }}>
-              {f.kind === 'image'
-                ? <img src={f.dataUrl} alt="" style={{ width: 28, height: 28, objectFit: 'cover', borderRadius: 4 }} />
-                : '📄'}
-              {f.name}
-              <button type="button" onClick={() => setFiles(files.filter((_, k) => k !== i))} aria-label="إزالة">×</button>
-            </span>
+    <div className={`app${drawer ? ' drawer' : ''}`} data-view={view} dir="rtl">
+      <aside className="side" aria-label="المحادثات">
+        <div className="brand">{NAME}</div>
+        <button type="button" className="newbtn" onClick={newChat}><Ic d={P.plus} />محادثة جديدة</button>
+        <h2>المحادثات السابقة</h2>
+        <nav className="list">
+          {convos.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={`item${c.id === currentId ? ' on' : ''}`}
+              title={c.title}
+              onClick={() => { openConvo(c.id); setDrawer(false) }}
+            >{c.title}</button>
           ))}
-          {notice && <span style={{ color: '#f87171', fontSize: 13 }}>{notice}</span>}
+        </nav>
+        <div className="acct">
+          <div className="mail">{user.email}</div>
+          <button type="button" className="out" onClick={logout} aria-label="تسجيل الخروج"><Ic d={P.out} c="#F3EEEF" /></button>
         </div>
-      )}
+      </aside>
+      <div className="scrim" onClick={() => setDrawer(false)} />
 
-      <form onSubmit={send}>
-        <input
-          ref={picker}
-          type="file"
-          multiple
-          accept="image/*,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.html,.css,.xml,.yml,.yaml"
-          onChange={addFiles}
-          style={{ display: 'none' }}
-        />
-        <button type="button" onClick={() => picker.current?.click()} aria-label="إرفاق ملف" disabled={busy}>📎</button>
-        <textarea
-          rows={1}
-          value={text}
-          placeholder="اكتب رسالتك"
-          aria-label="رسالتك"
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) send(e) }}
-        />
-        <button disabled={busy || (!text.trim() && !files.length)}>إرسال</button>
-      </form>
+      <main className="main">
+        <svg className="rings" viewBox="0 0 1280 760" preserveAspectRatio="xMidYMid slice" fill="none" stroke="#EBB5BE" aria-hidden="true">
+          {[[130, 0.16], [220, 0.12], [320, 0.09], [430, 0.06], [550, 0.04]].map(([r, o]) => (
+            <circle key={r} cx="640" cy="380" r={r} strokeOpacity={o} />
+          ))}
+        </svg>
+        <header className="top">
+          <div className="brand">{NAME}</div>
+          <div className="acts">
+            <button type="button" className="pill" onClick={() => setDrawer(true)}><Ic d={P.clock} />المحادثات</button>
+            <div className="avatar" aria-hidden="true">{(user.email || 'A')[0].toUpperCase()}</div>
+          </div>
+        </header>
+
+        <div className="stage">
+          <div className="hero">
+            <h1>أهلاً، كيف أساعدك اليوم؟</h1>
+            <p>اسأل أي سؤال، أو أرفق ملفاً أو صورة.</p>
+          </div>
+
+          <div className="thread" aria-live="polite">
+            {msgs.map((m, i) => (
+              m.role === 'user'
+                ? (
+                  <div key={i} className="user">
+                    {m.content}
+                    {m.images?.map((im, k) => <img key={k} src={im.dataUrl} alt="" />)}
+                  </div>
+                )
+                : <div key={i} className="bot">{m.content ? <ReactMarkdown remarkPlugins={[remarkGfm]}>{m.content}</ReactMarkdown> : '…'}</div>
+            ))}
+            <div ref={end} />
+          </div>
+
+          <form className="composer" onSubmit={send}>
+            <div className="fchips">
+              {files.map((f, i) => (
+                <div key={i} className="fchip">
+                  {f.kind === 'image' ? <img src={f.dataUrl} alt="" /> : <Ic d={P.file} s={16} />}
+                  <span>{f.name}</span>
+                  <button type="button" onClick={() => setFiles(files.filter((_, k) => k !== i))} aria-label="إزالة الملف"><Ic d={P.x} c="#9C9094" s={14} w={2} /></button>
+                </div>
+              ))}
+              {notice && <span className="notice">{notice}</span>}
+            </div>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              accept="image/*,.txt,.md,.csv,.json,.js,.jsx,.ts,.tsx,.py,.html,.css,.xml,.yml,.yaml"
+              onChange={addFiles}
+              style={{ display: 'none' }}
+            />
+            <textarea
+              ref={ta}
+              rows={view === 'home' ? 2 : 1}
+              value={text}
+              placeholder={view === 'home' ? 'اكتب رسالتك هنا…' : 'اكتب رسالتك…'}
+              aria-label="رسالتك"
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) send(e) }}
+            />
+            <div className="crow">
+              <button type="button" className="attach" onClick={() => picker.current?.click()} aria-label="إرفاق ملف أو صورة" disabled={busy}>
+                <Ic d={P.clip} />{view === 'home' ? 'إرفاق ملف' : 'إرفاق'}
+              </button>
+              <button className="send" aria-label="إرسال" disabled={busy || (!text.trim() && !files.length)}><Ic d={P.up} c="#000" s={20} w={2.2} /></button>
+            </div>
+          </form>
+
+          <div className="sugg">
+            {SUGGESTIONS.map((s) => (
+              <button key={s} type="button" onClick={() => { setText(s + ': '); ta.current?.focus() }}>{s}</button>
+            ))}
+          </div>
+          <div className="note">{NAME} قد يخطئ. تحقق من المعلومات المهمة.</div>
+        </div>
+      </main>
     </div>
   )
 }
