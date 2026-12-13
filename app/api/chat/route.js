@@ -1,8 +1,16 @@
+import { createClient } from '@supabase/supabase-js'
+
 // أقصى مدة لتنفيذ الدالة على Vercel (بالثواني)
 export const maxDuration = 60
 
 // أقصى انتظار لبدء رد أي مزوّد قبل الانتقال للمزوّد التالي (بالملّي ثانية)
 const CONNECT_TIMEOUT_MS = 20000
+
+// حدود الحماية
+const MAX_MESSAGES = 30          // آخر 30 رسالة فقط
+const MAX_BODY_CHARS = 3000000   // حجم الطلب (الصور تُرسل base64)
+const LIMIT = 20                 // عدد الطلبات المسموح لكل مستخدم
+const WINDOW_MS = 60000          // خلال دقيقة
 
 const PROVIDERS = [
   {
@@ -28,8 +36,41 @@ const PROVIDERS = [
   },
 ]
 
+const supa = createClient(
+  process.env.NEXT_PUBLIC_SUPABASE_URL,
+  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+)
+
+// عدّاد بسيط في الذاكرة (يكفي كحماية أولية؛ قد يتصفّر عند إعادة تشغيل الدالة)
+const hits = new Map()
+function limited(id) {
+  const now = Date.now()
+  const arr = (hits.get(id) || []).filter((t) => now - t < WINDOW_MS)
+  if (arr.length >= LIMIT) { hits.set(id, arr); return true }
+  arr.push(now)
+  hits.set(id, arr)
+  return false
+}
+
+const fail = (error, status) => Response.json({ error }, { status })
+
 export async function POST(request) {
-  const { messages } = await request.json()
+  // 1) التحقق من تسجيل الدخول
+  const token = (request.headers.get('authorization') || '').replace(/^Bearer\s+/i, '')
+  if (!token) return fail('unauthorized', 401)
+  const { data, error: authErr } = await supa.auth.getUser(token)
+  if (authErr || !data?.user) return fail('unauthorized', 401)
+
+  // 2) تحديد عدد الطلبات
+  if (limited(data.user.id)) return fail('too_many_requests', 429)
+
+  // 3) التحقق من الطلب
+  let body
+  try { body = await request.json() } catch { return fail('bad_request', 400) }
+  if (!Array.isArray(body?.messages) || !body.messages.length) return fail('bad_request', 400)
+  const messages = body.messages.slice(-MAX_MESSAGES)
+  if (JSON.stringify(messages).length > MAX_BODY_CHARS) return fail('too_large', 413)
+
   const hasImage = messages.some((m) => Array.isArray(m.content))
   const list = hasImage ? PROVIDERS.filter((p) => p.vision) : PROVIDERS
   const errors = []
@@ -60,9 +101,9 @@ export async function POST(request) {
           })
         }
 
-        const body = (await res.text()).slice(0, 200)
+        const text = (await res.text()).slice(0, 200)
         clearTimeout(timer)
-        errors.push(`${p.name} ${res.status}: ${body}`)
+        errors.push(`${p.name} ${res.status}: ${text}`)
         if (res.status !== 503 && res.status !== 429) break
       } catch (e) {
         clearTimeout(timer)
@@ -73,6 +114,7 @@ export async function POST(request) {
     }
   }
 
+  // التفاصيل تبقى في سجل السيرفر فقط ولا تُرسل للمتصفح
   console.error('كل المزوّدين فشلوا:', errors)
-  return Response.json({ error: 'busy', details: errors }, { status: 503 })
+  return fail('busy', 503)
 }
