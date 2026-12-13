@@ -175,9 +175,13 @@ export default function Page() {
       }
       await supabase.from('messages').insert({ conversation_id: id, role: 'user', content: shown })
 
+            const { data: { session } } = await supabase.auth.getSession()
       const res = await fetch('/api/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${session?.access_token}`,
+        },
         body: JSON.stringify({ messages: history.map(toApi) }),
       })
       if (!res.ok || !res.body) throw new Error('busy')
